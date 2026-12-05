@@ -7,26 +7,66 @@
   <div class="relative flex flex-col min-w-0 mb-6 break-words bg-white border-0 shadow-xl dark:bg-slate-850 dark:shadow-dark-xl rounded-2xl bg-clip-border">
     <div class="flex-auto p-6">
       <h5 class="mb-1 dark:text-white">Selamat datang, {{ auth()->user()->name }} 👋</h5>
-      <p class="mb-0 text-sm dark:text-white dark:opacity-60">
-        Anda memiliki <span class="font-semibold text-blue-500">{{ $unreadNotifications }}</span> notifikasi belum dibaca.
-        <a href="{{ route('notifications.index') }}" class="font-semibold text-blue-500">Lihat semua</a>
-      </p>
+      @unless ($isMemberView)
+        <p class="mb-0 text-sm dark:text-white dark:opacity-60">
+          Anda memiliki <span class="font-semibold text-blue-500">{{ $unreadNotifications }}</span> notifikasi belum dibaca.
+          <a href="{{ route('notifications.index') }}" class="font-semibold text-blue-500">Lihat semua</a>
+        </p>
+      @endunless
     </div>
   </div>
 
-  @if ($memberWidgets)
-    <div class="flex flex-wrap -mx-3 mb-3">
-      @foreach ([
-        ['label' => 'Sedang Dipinjam', 'value' => $memberWidgets['borrowedCount'], 'icon' => 'ni ni-single-copy-04', 'gradient' => 'from-blue-500 to-violet-500', 'url' => route('loans.index', ['status' => \App\Enums\LoanStatus::BORROWED->value])],
-        ['label' => 'Pengajuan Pending', 'value' => $memberWidgets['pendingCount'], 'icon' => 'ni ni-watch-time', 'gradient' => 'from-orange-500 to-yellow-500', 'url' => route('loans.index', ['status' => \App\Enums\LoanStatus::PENDING->value])],
-        ['label' => 'Hampir Jatuh Tempo', 'value' => $memberWidgets['dueSoonCount'], 'icon' => 'ni ni-time-alarm', 'gradient' => 'from-cyan-500 to-blue-500', 'url' => route('loans.index', ['status' => \App\Enums\LoanStatus::BORROWED->value])],
-        ['label' => 'Terlambat', 'value' => $memberWidgets['overdueCount'], 'icon' => 'ni ni-fat-remove', 'gradient' => 'from-red-600 to-orange-600', 'url' => route('loans.index', ['status' => \App\Enums\LoanStatus::OVERDUE->value])],
-        ['label' => 'Perpanjangan Menunggu', 'value' => $memberWidgets['pendingExtensionCount'], 'icon' => 'ni ni-calendar-grid-58', 'gradient' => 'from-slate-700 to-slate-500', 'url' => route('loan-extensions.index')],
-      ] as $card)
-        <div class="flex w-full max-w-full px-3 mb-6 sm:w-1/2 xl:w-1/3">
-          <x-stat-card :label="$card['label']" :value="$card['value']" :icon="$card['icon']" :gradient="$card['gradient']" :url="$card['url']" />
+  @if ($isMemberView)
+    {{-- Dashboard anggota = menu Pintasan. Angka ringkas jadi keterangan ubin. --}}
+    @php
+      $w = $memberWidgets ?? [];
+      $loanCaption = collect([
+        ($w['overdueCount'] ?? 0) > 0 ? $w['overdueCount'].' terlambat' : null,
+        ($w['borrowedCount'] ?? 0) > 0 ? $w['borrowedCount'].' dipinjam' : null,
+        ($w['pendingCount'] ?? 0) > 0 ? $w['pendingCount'].' menunggu verifikasi' : null,
+      ])->filter()->implode(' · ');
+    @endphp
+    <div class="relative flex flex-col min-w-0 mb-6 break-words bg-white border-0 shadow-xl dark:bg-slate-850 dark:shadow-dark-xl rounded-2xl bg-clip-border">
+      <div class="flex-auto p-6">
+        <h5 class="mb-4 dark:text-white">Pintasan</h5>
+
+        {{-- Katalog: Jenis Hak langsung tampil sebagai ubin --}}
+        <h6 class="mb-3 text-sm font-bold uppercase dark:text-white">Katalog Berkas</h6>
+        <div class="grid grid-cols-2 gap-4 mb-8 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+          @foreach ($categories as $category)
+            <x-shortcut-tile
+              :label="$category->name"
+              :caption="$category->active_books_count.' berkas'"
+              icon="ni ni-tag"
+              :tone="$loop->index"
+              :href="route('catalog.index', ['category' => $category->id])" />
+          @endforeach
+          <x-shortcut-tile label="Semua Berkas" icon="ni ni-books" :tone="$categories->count()" :href="route('catalog.index', ['all' => 1])" />
         </div>
-      @endforeach
+
+        <h6 class="mb-3 text-sm font-bold uppercase dark:text-white">Layanan</h6>
+        <div class="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5">
+          @can('loans.create')
+            <x-shortcut-tile label="Ajukan Peminjaman" caption="Pinjam berkas" icon="ni ni-cart" :tone="1" :href="route('loans.create')" />
+          @endcan
+          <x-shortcut-tile label="Pengajuan Saya" :caption="$loanCaption ?: 'Riwayat peminjaman'" icon="ni ni-single-copy-04" :tone="4" :href="route('loans.index')" />
+          {{-- @canany(['loan-extensions.view', 'loan-extensions.create'])
+            <x-shortcut-tile
+              label="Perpanjangan"
+              :caption="($w['pendingExtensionCount'] ?? 0) > 0 ? $w['pendingExtensionCount'].' menunggu' : 'Perpanjang pinjaman'"
+              icon="ni ni-calendar-grid-58"
+              :tone="7"
+              :href="route('loan-extensions.index')" />
+          @endcanany --}}
+          <x-shortcut-tile
+            label="Notifikasi"
+            :caption="$unreadNotifications > 0 ? $unreadNotifications.' belum dibaca' : 'Tidak ada yang baru'"
+            icon="ni ni-bell-55"
+            :tone="2"
+            :href="route('notifications.index')" />
+          <x-shortcut-tile label="Profil Saya" caption="Akun & keamanan" icon="ni ni-circle-08" :tone="8" :href="route('profile')" />
+        </div>
+      </div>
     </div>
   @endif
 
@@ -40,6 +80,7 @@
     </div>
   @endif
 
+  @unless ($isMemberView)
   <div class="relative flex flex-col min-w-0 break-words bg-white border-0 border-solid shadow-xl dark:bg-slate-850 dark:shadow-dark-xl border-black-125 rounded-2xl bg-clip-border">
     <div class="flex justify-between p-4 pb-0 rounded-t-4">
       <h6 class="mb-0 dark:text-white">Aktivitas Terbaru</h6>
@@ -67,4 +108,5 @@
       </ul>
     </div>
   </div>
+  @endunless
 @endsection

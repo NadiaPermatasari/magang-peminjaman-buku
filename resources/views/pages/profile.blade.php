@@ -15,9 +15,11 @@
     <span class="absolute top-0 left-0 w-full h-full bg-blue-500 opacity-60"></span>
   </div>
 
-  @include('layouts.partials.sidenav')
+  @if (uses_sidenav())
+    @include('layouts.partials.sidenav')
+  @endif
 
-  <div class="app-main relative min-w-0 min-h-screen transition-all duration-200 ease-in-out xl:ml-68">
+  <div class="app-main relative min-w-0 min-h-screen transition-all duration-200 ease-in-out {{ uses_sidenav() ? 'xl:ml-68' : '' }}">
     @include('layouts.partials.navbar-profile')
 
     {{-- Header card --}}

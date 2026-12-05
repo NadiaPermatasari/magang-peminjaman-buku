@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Enums\ExtensionStatus;
 use App\Enums\LoanStatus;
 use App\Models\ActivityLog;
+use App\Models\Category;
 use App\Models\Loan;
 use App\Models\LoanExtension;
 use App\Models\Member;
@@ -18,7 +19,7 @@ use Illuminate\Support\Facades\Route;
  * needed since nothing renders another member's individual records.
  *
  * Kartu petugas/admin disatukan dalam satu daftar (tidak lagi dipisah
- * staff/admin) supaya metrik yang sama — mis. perpanjangan menunggu —
+ * staff/admin) supaya metrik yang sama — mis. terlambat —
  * hanya muncul sekali untuk super-admin yang memegang kedua izin.
  */
 class DashboardController extends Controller
@@ -35,11 +36,18 @@ class DashboardController extends Controller
             'member' => null,
             'memberWidgets' => null,
             'staffCards' => $this->staffCards($user),
+            'isMemberView' => false,
+            'categories' => collect(),
         ];
 
         if ($user->can('loans.view-own') && ! $user->can('loans.view-all')) {
+            $data['isMemberView'] = true;
             $data['member'] = $user->member;
             $data['memberWidgets'] = $data['member'] ? $this->memberWidgets($data['member']) : null;
+            $data['categories'] = Category::query()
+                ->withCount(['books as active_books_count' => fn ($q) => $q->where('is_active', true)])
+                ->orderBy('name')
+                ->get();
         }
 
         return view('pages.dashboard', $data);
@@ -117,14 +125,6 @@ class DashboardController extends Controller
                 'gradient' => 'from-blue-500 to-violet-500',
                 'value' => fn () => Loan::where('status', LoanStatus::BORROWED)
                     ->whereBetween('due_at', [$today, $today->copy()->endOfDay()])->count(),
-            ],
-            [
-                'permission' => 'loan-extensions.view',
-                'route' => 'loan-extensions.index',
-                'label' => 'Perpanjangan Menunggu',
-                'icon' => 'ni ni-calendar-grid-58',
-                'gradient' => 'from-slate-700 to-slate-500',
-                'value' => fn () => LoanExtension::where('status', ExtensionStatus::PENDING)->count(),
             ],
             [
                 'permission' => 'members.view',

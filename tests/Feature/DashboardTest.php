@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\Concerns\WithLibraryData;
 use Tests\TestCase;
@@ -15,30 +16,78 @@ class DashboardTest extends TestCase
 {
     use RefreshDatabase, WithLibraryData;
 
-    public function test_member_cards_are_clickable(): void
+    public function test_member_dashboard_is_a_shortcut_menu(): void
     {
         $this->seedRoles();
         $user = $this->makeUser('anggota');
         $this->makeMember($user);
+        $hakMilik = Category::factory()->create(['name' => 'Hak Milik']);
 
         $response = $this->actingAs($user)->get('/dashboard')->assertOk();
+        $html = $response->getContent();
+
+        // Katalog langsung tampil sebagai ubin Jenis Hak (terfilter), bukan satu ubin "Katalog".
+        $response->assertSee('Hak Milik');
+        $this->assertStringContainsString('href="'.route('catalog.index', ['category' => $hakMilik->id]).'"', $html);
+        $this->assertStringContainsString('href="'.route('catalog.index', ['all' => 1]).'"', $html);
 
         foreach ([
-            'Sedang Dipinjam' => '/loans?status=BORROWED',
-            'Pengajuan Pending' => '/loans?status=PENDING',
-            'Hampir Jatuh Tempo' => '/loans?status=BORROWED',
-            'Terlambat' => '/loans?status=OVERDUE',
-            'Perpanjangan Menunggu' => '/loan-extensions',
+            'Ajukan Peminjaman' => '/loans/create',
+            'Pengajuan Saya' => '/loans',
+            'Notifikasi' => '/notifications',
+            'Profil Saya' => '/profile',
         ] as $label => $target) {
             $response->assertSee($label);
-            $this->assertStringContainsString(
-                'href="'.url($target).'"',
-                $response->getContent(),
-                "Kartu \"{$label}\" tidak tertaut ke {$target}."
-            );
+            $this->assertStringContainsString('href="'.url($target).'"', $html, "Ubin \"{$label}\" tidak tertaut ke {$target}.");
         }
 
-        $this->assertSame(5, $this->countStatCards($response->getContent()));
+        // Semua jenis hak + "Semua Berkas" + 4 layanan.
+        $this->assertSame(Category::count() + 1 + 4, substr_count($html, 'data-shortcut-tile'));
+        // Kartu statistik & aktivitas tidak lagi ditampilkan untuk anggota.
+        $this->assertSame(0, $this->countStatCards($html));
+        $response->assertDontSee('Aktivitas Terbaru');
+    }
+
+    public function test_staff_dashboard_has_no_member_shortcuts(): void
+    {
+        $this->seedRoles();
+
+        $this->actingAs($this->makeUser('super-admin'))->get('/dashboard')
+            ->assertOk()
+            ->assertDontSee('Layanan Saya');
+    }
+
+    public function test_catalog_front_shows_jenis_hak_tiles_until_one_is_chosen(): void
+    {
+        $this->seedRoles();
+        $user = $this->makeUser('anggota');
+        $category = Category::factory()->create(['name' => 'Hak Pakai']);
+        $book = $this->makeBookWithCopy(['title' => 'Berkas Uji Pakai', 'category_id' => $category->id]);
+
+        $this->actingAs($user)->get('/catalog')
+            ->assertOk()
+            ->assertSee('Hak Pakai')
+            ->assertSee('data-shortcut-tile', false)
+            ->assertDontSee('Berkas Uji Pakai');
+
+        $this->actingAs($user)->get('/catalog?category='.$category->id)
+            ->assertOk()
+            ->assertSee('Berkas Uji Pakai');
+
+        $this->actingAs($user)->get('/catalog?all=1')
+            ->assertOk()
+            ->assertSee('Berkas Uji Pakai');
+    }
+
+    public function test_catalog_search_does_not_leak_inactive_books(): void
+    {
+        $this->seedRoles();
+        $user = $this->makeUser('anggota');
+        $this->makeBookWithCopy(['title' => 'Berkas Nonaktif', 'no_hak' => 'HM-777', 'is_active' => false]);
+
+        $this->actingAs($user)->get('/catalog?search=HM-777')
+            ->assertOk()
+            ->assertDontSee('Berkas Nonaktif');
     }
 
     public function test_staff_cards_are_clickable_and_not_duplicated(): void
@@ -55,7 +104,6 @@ class DashboardTest extends TestCase
             'Siap Diambil' => '/loans/ready',
             'Dikembalikan Hari Ini' => '/loans?status=RETURNED',
             'Jatuh Tempo Hari Ini' => '/loans/active',
-            'Perpanjangan Menunggu' => '/loan-extensions',
             'Total Anggota' => '/members',
             'Peminjaman Aktif' => '/loans/active',
             'Pengajuan Pending' => '/loans?status=PENDING',
@@ -69,9 +117,9 @@ class DashboardTest extends TestCase
 
         // Dulu petugas dan admin punya dua blok kartu terpisah, jadi
         // super-admin melihat metrik yang sama dua kali.
-        $this->assertSame(1, substr_count($html, '>Perpanjangan Menunggu</p>'));
+        $response->assertDontSee('Perpanjangan Menunggu');
         $this->assertSame(1, substr_count($html, '>Terlambat</p>'));
-        $this->assertSame(9, $this->countStatCards($html));
+        $this->assertSame(8, $this->countStatCards($html));
     }
 
     /** Setiap kartu statistik adalah satu <a> dengan href. */

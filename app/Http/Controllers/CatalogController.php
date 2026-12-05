@@ -19,11 +19,26 @@ class CatalogController extends Controller
         $search = trim((string) $request->query('search', ''));
         $categoryId = $request->query('category');
 
+        $categories = Category::query()
+            ->withCount(['books as active_books_count' => fn ($q) => $q->where('is_active', true)])
+            ->orderBy('name')
+            ->get();
+
+        // Halaman depan katalog = pilihan Jenis Hak. Daftar berkas baru tampil
+        // setelah memilih jenis hak, mencari, atau menekan "Semua Berkas".
+        if ($search === '' && ! $categoryId && ! $request->boolean('all')) {
+            return view('catalog.index', ['books' => null, 'categories' => $categories]);
+        }
+
         $books = Book::query()
             ->where('is_active', true)
             ->with('category')
             ->withCount(['copies as available_count' => fn ($q) => $q->where('status', BookCopyStatus::AVAILABLE)])
-            ->when($search !== '', fn ($q) => $q->where('title', 'like', "%{$search}%")->orWhere('no_hak', 'like', "%{$search}%")->orWhere('no_su', 'like', "%{$search}%")->orWhere('nama_pemilik', 'like', "%{$search}%"))
+            ->when($search !== '', fn ($q) => $q->where(fn ($w) => $w
+                ->where('title', 'like', "%{$search}%")
+                ->orWhere('no_hak', 'like', "%{$search}%")
+                ->orWhere('no_su', 'like', "%{$search}%")
+                ->orWhere('nama_pemilik', 'like', "%{$search}%")))
             ->when($categoryId, fn ($q) => $q->where('category_id', $categoryId))
             ->orderBy('title')
             ->paginate(12)
@@ -31,7 +46,7 @@ class CatalogController extends Controller
 
         return view('catalog.index', [
             'books' => $books,
-            'categories' => Category::orderBy('name')->get(),
+            'categories' => $categories,
         ]);
     }
 

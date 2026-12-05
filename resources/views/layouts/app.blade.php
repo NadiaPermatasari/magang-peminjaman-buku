@@ -21,9 +21,11 @@
     <div class="absolute w-full bg-blue-500 dark:hidden min-h-75"></div>
   @endif
 
-  @include('layouts.partials.sidenav')
+  @if (uses_sidenav())
+    @include('layouts.partials.sidenav')
+  @endif
 
-  <main class="app-main relative min-w-0 min-h-screen transition-all duration-200 ease-in-out xl:ml-68 rounded-xl">
+  <main class="app-main relative min-w-0 min-h-screen transition-all duration-200 ease-in-out {{ uses_sidenav() ? 'xl:ml-68' : '' }} rounded-xl">
     @hasSection('navbar')
       @yield('navbar')
     @else

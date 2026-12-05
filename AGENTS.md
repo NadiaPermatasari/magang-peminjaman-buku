@@ -205,6 +205,14 @@ diproteksi di `RoleController`. Super Admin bisa membuat role kustom via UI.
   `<x-button href|type variant icon>`, `<x-form.input|select|textarea|checkbox|toggle|file|dropzone>`.
   Contoh tabel + filter + aksi: [resources/views/books/index.blade.php](resources/views/books/index.blade.php).
 - Form create/edit berbagi partial `_form.blade.php`.
+- Anggota (punya `loans.view-own` tanpa `loans.view-all`) **tidak** memakai sidebar:
+  `uses_sidenav()` (helpers.php) menyembunyikannya dan navbar hanya menampilkan tombol
+  Beranda. Layout baru yang menyertakan sidenav wajib memakai helper ini.
+- Dashboard anggota HANYA berisi menu "Pintasan" (ubin berwarna `<x-shortcut-tile>`:
+  Ajukan Peminjaman, Pengajuan Saya, Perpanjangan, Notifikasi, Profil Saya; Katalog = ubin Jenis Hak langsung; angka ringkas jadi
+  keterangan ubin). Menu baru untuk anggota = tambah ubin di `pages/dashboard.blade.php`.
+  Halaman depan `catalog.index` menampilkan ubin Jenis Hak; daftar berkas baru muncul setelah
+  memilih jenis hak, mencari, atau `?all=1`.
 - Selalu `{{ }}` (auto-escape). Jangan `{!! !!}` untuk data dari user. Form tulis wajib `@csrf`.
 - Sembunyikan tombol dengan `@can`, tapi **otorisasi tetap di backend** (Policy/FormRequest).
 - Menu sidebar: tambahkan item array di
